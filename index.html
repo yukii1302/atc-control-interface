@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Airport Operational Flight Tracker</title>
+    <style>
+        /* --- DESIGN SYSTEM & LAYOUT --- */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            background-color: #0b0f19;
+            color: #e2e8f0;
+            padding: 24px;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 2px solid #1e293b;
+            padding-bottom: 15px;
+        }
+
+        h1 {
+            font-size: 1.5rem;
+            font-weight: 600;
+            letter-spacing: 1px;
+            color: #f8fafc;
+        }
+
+        .cyan-glow-text {
+            color: #06b6d4;
+            text-shadow: 0 0 8px rgba(6, 182, 212, 0.4);
+        }
+
+        .grid-container {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 20px;
+            flex-grow: 1;
+        }
+
+        @media (max-width: 1024px) {
+            .grid-container {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .panel {
+            background-color: #111827;
+            border: 1px solid #1f2937;
+            border-radius: 8px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .panel-title {
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            color: #94a3b8;
+            font-weight: 700;
+            border-left: 3px solid #06b6d4;
+            padding-left: 8px;
+        }
+
+        /* --- CLOCK & WEATHER MODULES --- */
+        .metrics-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+
+        .metric-card {
+            background-color: #1f2937;
+            padding: 15px;
+            border-radius: 6px;
+            text-align: center;
+        }
+
+        .metric-value {
+            font-size: 1.8rem;
+            font-family: monospace;
+            font-weight: bold;
+            margin-top: 5px;
+        }
+
+        /* --- FLIGHT DATA TABLE --- */
+        .table-container {
+            overflow-x: auto;
+            width: 100%;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+            font-size: 0.95rem;
+        }
+
+        th {
+            color: #64748b;
+            font-weight: 600;
+            padding: 12px 8px;
+            border-bottom: 2px solid #1e293b;
+            text-transform: uppercase;
+            font-size: 0.8rem;
+        }
+
+        td {
+            padding: 14px 8px;
+            border-bottom: 1px solid #1e293b;
+            font-family: monospace;
+        }
+
+        tr:hover {
+            background-color: #1e293b;
+        }
+
+        /* Status Pill Badges */
+        .status {
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            font-weight: bold;
+            text-transform: uppercase;
+        }
+        .status.on-time { background-color: rgba(16, 185, 129, 0.2); color: #10b981; }
+        .status.boarding { background-color: rgba(245, 158, 11, 0.2); color: #f59e0b; }
+        .status.delayed { background-color: rgba(239, 68, 68, 0.2); color: #ef4444; }
+        .status.departed { background-color: rgba(99, 102, 241, 0.2); color: #6366f1; }
+
+        /* --- RADAR CANVAS --- */
+        .radar-box {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: radial-gradient(circle, #111c2e 0%, #0b0f19 100%);
+            border-radius: 6px;
+            position: relative;
+            aspect-ratio: 1 / 1;
+            overflow: hidden;
+        }
+
+        canvas {
+            width: 100%;
+            height: 100%;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>ATC OPERATIONAL CONTROL <span class="cyan-glow-text">INTERFACE</span></h1>
+        <div id="system-clock" style="font-family: monospace; font-size: 1.2rem; color: #06b6d4;">00:00:00 UTC</div>
+    </header>
+
+    <div class="grid-container">
+        
+        <!-- LEFT COLUMN: DEPARTURES LOGISTICS -->
+        <div class="panel">
+            <div class="panel-title">Live Terminal Departures</div>
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Flight No</th>
+                            <th>Destination</th>
+                            <th>Gate</th>
+                            <th>Time</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="flight-table-body">
+                        <!-- Instantiated dynamically via JavaScript -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- RIGHT COLUMN: RADAR & ENVIRONMENT -->
+        <div class="panel" style="gap: 20px;">
+            <div>
+                <div class="panel-title" style="margin-bottom: 15px;">Environmental Systems</div>
+                <div class="metrics-row">
+                    <div class="metric-card">
+                        <div style="font-size: 0.8rem; color: #94a3b8;">METAR WINDS</div>
+                        <div class="metric-value cyan-glow-text" id="wind-field">240/12KT</div>
+                    </div>
+                    <div class="metric-card">
+                        <div style="font-size: 0.8rem; color: #94a3b8;">ALTIMETER</div>
+                        <div class="metric-value cyan-glow-text" id="alt-field">1013 HPA</div>
+                    </div>
+                </div>
+            </div>
+
+            <div style="flex-grow: 1; display: flex; flex-direction: column;">
+                <div class="panel-title" style="margin-bottom: 15px;">Active Airspace Radar</div>
+                <div class="radar-box">
+                    <canvas id="radarCanvas"></canvas>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        /* ==========================================================================
+           1. LIVE SYSTEM CLOCK INTERACTION
+           ========================================================================== */
+        function updateClock() {
+            const now = new Date();
+            const timeString = now.toISOString().substr(11, 8) + " UTC";
+            document.getElementById('system-clock').textContent = timeString;
+        }
+        setInterval(updateClock, 1000);
+        updateClock();
+
+        /* ==========================================================================
+           2. DYNAMIC FLIGHT DATA MANAGEMENT
+           ========================================================================== */
+        let flights = [
+            { id: "AI-302", dest: "LONDON (LHR)", gate: "B22", time: "20:45", status: "boarding" },
+            { id: "6E-5122", dest: "MUMBAI (BOM)", gate: "A10", time: "21:00", status: "on-time" },
+            { id: "BA-143", dest: "SINGAPORE (SIN)", gate: "C14", time: "21:15", status: "delayed" },
+            { id: "AI-101", dest: "NEW YORK (JFK)", gate: "B05", time: "21:30", status: "on-time" },
+            { id: "6E-204", dest: "DUBAI (DXB)", gate: "A02", time: "21:40", status: "on-time" }
+        ];
+
+        function renderFlights() {
+            const tbody = document.getElementById('flight-table-body');
+            tbody.innerHTML = "";
+            
+            flights.forEach(f => {
+                let statusLabel = f.status.replace("-", " ");
+                tbody.innerHTML += `
+                    <tr>
+                        <td style="color: #f8fafc; font-weight: bold;">${f.id}</td>
+                        <td>${f.dest}</td>
+                        <td>${f.gate}</td>
+                        <td>${f.time}</td>
+                        <td><span class="status ${f.status}">${statusLabel}</span></td>
+                    </tr>
+                `;
+            });
+        }
+
+        // Simulates dynamic backend state updates every 4 seconds
+        function simulateDataChanges() {
+            // Pick a random flight and shift its operational lifecycle state
+            const randomIndex = Math.floor(Math.random() * flights.length);
+            const states = ["on-time", "boarding", "delayed", "departed"];
+            flights[randomIndex].status = states[Math.floor(Math.random() * states.length)];
+            
+            // Randomize weather data patterns slightly to mirror live feeds
+            const randomWind = 220 + Math.floor(Math.random() * 40);
+            const randomKnots = 10 + Math.floor(Math.random() * 10);
+            document.getElementById('wind-field').textContent = `${randomWind}/${randomKnots}KT`;
+
+            renderFlights();
+        }
+        setInterval(simulateDataChanges, 4000);
+        renderFlights();
+
+        /* ==========================================================================
+           3. HTML5 RADAR SWEEP ANIMATION (CANVAS CORE)
+           ========================================================================== */
+        const canvas = document.getElementById('radarCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Setup clear high-res pixel canvas sizing
+        function resizeCanvas() {
+            canvas.width = canvas.parentElement.clientWidth;
+            canvas.height = canvas.parentElement.clientHeight;
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        let sweepAngle = 0;
+        // Targets representing localized simulated tracking returns
+        const targets = [
+            { distance: 0.4, initialAngle: 45, label: "6E-512" },
+            { distance: 0.7, initialAngle: 160, label: "AI-302" },
+            { distance: 0.2, initialAngle: 280, label: "BOEING-77" }
+        ];
+
+        function drawRadar() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const maxRadius = Math.min(centerX, centerY) - 10;
+
+            // Draw Vector Circular Grid Rings
+            ctx.strokeStyle = "rgba(6, 182, 212, 0.15)";
+            ctx.lineWidth = 1;
+            for(let r = 1; r <= 3; r++) {
+                ctx.beginPath();
+                ctx.arc(centerX, centerY, (maxRadius / 3) * r, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            // Draw Crosshairs Axis Lines
+            ctx.beginPath();
+            ctx.moveTo(centerX - maxRadius, centerY); ctx.lineTo(centerX + maxRadius, centerY);
+            ctx.moveTo(centerX, centerY - maxRadius); ctx.lineTo(centerX, centerY + maxRadius);
+            ctx.stroke();
+
+            // Render Sweep Line with Gradated Shadow Fading Effects
+            ctx.save();
+            ctx.translate(centerX, centerY);
+            ctx.rotate(sweepAngle);
+            
+            let gradient = ctx.createRadialGradient(0,0,0, 0,0, maxRadius);
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.arc(0, 0, maxRadius, 0, 0.4); // Tail width representation
+            ctx.lineTo(0,0);
+            ctx.fillStyle = "rgba(6, 182, 212, 0.08)";
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(maxRadius, 0);
+            ctx.strokeStyle = "rgba(6, 182, 212, 0.8)";
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+            ctx.restore();
+
+            // Track Target Points Logic
+            targets.forEach(t => {
+                let radAngle = (t.initialAngle * Math.PI) / 180;
+                let tx = centerX + Math.cos(radAngle) * (maxRadius * t.distance);
+                let ty = centerY + Math.sin(radAngle) * (maxRadius * t.distance);
+
+                // Calculate angle diff to handle variable echo ping illumination glow
+                let diff = (sweepAngle - radAngle) % (Math.PI * 2);
+                if (diff < 0) diff += Math.PI * 2;
+
+                let opacity = 0;
+                if (diff < 0.5) opacity = 1 - (diff / 0.5); // Ping contact strike illumination duration
+
+                if (opacity > 0.05) {
+                    ctx.fillStyle = `rgba(6, 182, 212, ${opacity})`;
+                    ctx.beginPath();
+                    ctx.arc(tx, ty, 4, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.font = "10px monospace";
+                    ctx.fillStyle = `rgba(148, 163, 184, ${opacity})`;
+                    ctx.fillText(t.label, tx + 8, ty - 2);
+                }
+            });
+
+            // Increment sweep velocity cleanly
+            sweepAngle += 0.012;
+            requestAnimationFrame(drawRadar);
+        }
+
+        drawRadar();
+    </script>
+</body>
+</html>
